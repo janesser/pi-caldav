@@ -64,16 +64,14 @@ when the connection is worth checking first.
 
 ### Always report a week ahead
 
-When asked about the calendar, additionally report the next 7 days. A bare "today" answer only
-tells you what is already happening; `calendar_list_events` returns exactly what was queried, so
-query for the window you actually want to know about (e.g. today **and** the coming week), and
-frame the result around it.
+When asked about the calendar, give an overview of tomorrow and a 7-day forecast. A bare "today" answer only tells you what is already happening; `calendar_list_events` returns exactly what was queried, so query for the window you actually want to know about (tomorrow plus the next 6 days, i.e., a 7-day horizon), and frame the result around it.
 
 ### Identification
 
 - **Echo back `href` when you pass `calendar`.** The tool accepts a name or href, but every read
   result carries each resource's href — writes (`event_update`, `task_delete`) target it directly,
   so returning it with the answer removes a discovery round trip from each write.
+- **Default unspecific requests to the first available tasks source.** If no calendar is specified, default to the first tasks collection that exists for the configured user. Do not ask the user to choose unless multiple task sources are present and ambiguous.
 - **Pass the collection's display name or its full href.** A server usually exposes one CalDAV
   root and multiple collections (calendars); never pass just a folder path. The tool enumerates
   the collections at request time, so discovery is free and fresh.
@@ -95,6 +93,7 @@ frame the result around it.
 - Write tools are single-shot: they PUT or DELETE a known resource href. Use the href from the read
   result; when you only have `uid` + `calendar`, `task_update_status` and `event_update` resolve it
   for you.
+- Task details cannot be edited in place. If a task needs changed details, re-create it with the new details and preserve the original task creation time in the headline of the details (e.g., "Created YYYY-MM-DD"), so provenance is retained.
 
 ## Troubleshooting
 
