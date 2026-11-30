@@ -894,18 +894,20 @@ async function executeTaskList(params: { calendar: string }) {
 	};
 }
 
-// ── Status bar widget — show which CalDAV remotes are connected ────────
+// ── Status bar widget — show which CalDAV remote is connected ─────────
 /**
- * The extension reports its connection in the chat window's status bar,
- * modelled on Crossbar's loaded-model widget: a marker, the server host and what
- * is reachable there. It is best-effort: never throws, never blocks startup.
+ * The extension reports its connection in the chat window, modelled on Crossbar:
+ * a status-bar line plus an info/warning notice where the prompt goes. Both are
+ * driven by one probe per session start; both are best-effort — never throws,
+ * never blocks startup.
  *
  * Pure functions:
- *  - `formatCaldavState`
+ *  - `formatCaldavState` (status bar)
+ *  - `formatStartupNotice` (startup notice)
  *  - `probeCaldav`
  *
- * Installation (in the lifecycle block): wires to `ctx.ui.setStatus` on
- * `session_start` and clears it on `session_shutdown`.
+ * Installation (in the lifecycle block): wires to `ctx.ui.setStatus` /
+ * `ctx.ui.notify` on `session_start` and clears the status key on `session_shutdown`.
  */
 
 /** Status key used with `ctx.ui.setStatus`, rendered in the chat window. */
@@ -982,8 +984,48 @@ export async function probeCaldav(): Promise<CalDavState> {
 	return { kind: "unconfigured" };
 }
 
+/** Shorten a long error message to its meaningful tail for the startup notice. */
+function shortError(error: string): string {
+	// The webdav() messages look like `WebDAV PROPFIND failed (url): reason` — keep the reason.
+	const m = error.match(/\)\s*:\s*(.+)$/);
+	const tail = m ? m[1] : error;
+	const oneLine = tail.replace(/\s+/g, " ").trim();
+	return oneLine.length > 120 ? `${oneLine.slice(0, 117)}…` : oneLine;
+}
+
 /**
- * Wire the CalDAV connection indicator to Pi's status bar.
+ * Render the startup notice that appears where the prompt goes (chat window, like
+ * Crossbar's notify lines): which server is configured and how it is connected.
+ * Plain text — crossbar passes plain strings to `ctx.ui.notify` too.
+ */
+export function formatStartupNotice(state: CalDavState): { text: string; level: "info" | "warning" } {
+	if (state.kind === "unconfigured") {
+		return {
+			text: "CalDAV: no credentials configured — write PI_CALENDAR_URL/USER/PASSWORD to ~/.pi/agent/.env-caldav (see the caldav skill)",
+			level: "warning",
+		};
+	}
+	if (state.kind === "auth-failed") {
+		return {
+			text: `CalDAV: ${state.url} · auth failed — check the app password in Nextcloud Settings → Security`,
+			level: "warning",
+		};
+	}
+	if (state.kind === "unreachable") {
+		return {
+			text: `CalDAV: ${state.url} · unreachable — ${shortError(state.error)}`,
+			level: "warning",
+		};
+	}
+	const n = state.collections.length;
+	return {
+		text: `CalDAV: ${state.url} · connected · ${n} collection${n === 1 ? "" : "s"}`,
+		level: "info",
+	};
+}
+
+/**
+ * Wire the CalDAV connection indicator to Pi's chat window.
  *
  * - Discovers the connection at session start (and reports it in the chat window).
  * - Clears the status key when the session ends so it does not linger in the bar.
@@ -998,6 +1040,10 @@ function installStatusWidget(pi: ExtensionAPI): () => void {
 			const state = await probeCaldav();
 			const text = formatCaldavState(state, ctx?.ui.theme ?? defaultTheme());
 			ctx?.ui?.setStatus(STATUS_KEY, text.length > 0 ? text : undefined);
+			if (ctx?.hasUI) {
+				const notice = formatStartupNotice(state);
+				ctx.ui.notify(notice.text, notice.level);
+			}
 		} catch {
 			// Best-effort: never break the session over a status update failure.
 		}
@@ -1223,17 +1269,10 @@ export default function (pi: ExtensionAPI) {
 
 	// ── Lifecycle ───────────────────────────────────────────────────────
 
+	// The connection widget reports in the chat window (status bar + startup notice).
 	const teardown = installStatusWidget(piApi);
 
-	piApi.on("session_start", async (_event: unknown, _ctx: ExtensionContext) => {
-		console.log("[caldav] extension loaded");
-		if (!PI_CALENDAR_URL || !PI_CALENDAR_USER || !PI_CALENDAR_PASSWORD) {
-			console.warn("[caldav] credentials not set — tools will fail at request time");
-		}
-	});
-
 	piApi.on("session_shutdown", async () => {
-		console.log("[caldav] extension unloaded");
 		teardown();
 	});
 }

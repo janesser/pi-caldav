@@ -10,7 +10,7 @@
  *   node --experimental-strip-types tests/test_status.js
  */
 
-import { formatCaldavState } from "../extensions/caldav.ts";
+import { formatCaldavState, formatStartupNotice } from "../extensions/caldav.ts";
 
 const theme = { fg: (color, text) => `[${color}]${text}` };
 const plainTheme = { fg: (_color, text) => text };
@@ -63,6 +63,53 @@ for (const [state, expected] of cases) {
 		failed++;
 	}
 	console.log(`${withTheme === expected ? "ok" : "!!"} color | plain: ${plain}`);
+}
+
+// ── formatStartupNotice — the line shown where the prompt goes at session start ──
+const noticeCases = [
+	[{ kind: "unconfigured" }, { level: "warning", textContains: "no credentials configured" }],
+	[
+		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
+		{ level: "warning", textContains: "https://nextcloud.example.com/" },
+	],
+	[
+		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
+		{ level: "warning", textContains: "auth failed" },
+	],
+	[
+		{ kind: "unreachable", url: "https://nextcloud.example.com/", error: "WebDAV PROPFIND failed (http://127.0.0.1/remote.php/caldav/calendars/u/): curl exit code 7" },
+		{ level: "warning", textContains: "unreachable" },
+	],
+	[
+		{ kind: "unreachable", url: "https://nextcloud.example.com/", error: "WebDAV PROPFIND failed (http://127.0.0.1/remote.php/caldav/calendars/u/): curl exit code 7" },
+		{ level: "warning", textContains: "curl exit code 7" },
+	],
+	[
+		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
+		{ level: "info", textContains: "connected" },
+	],
+	[
+		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
+		{ level: "info", textContains: "1 collection" },
+	],
+	[
+		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }, { displayname: "Family", href: "/b/", resourcetype: "collection" }] },
+		{ level: "info", textContains: "2 collections" },
+	],
+	[
+		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
+		{ level: "info", textContains: "https://nextcloud.example.com/" },
+	],
+];
+
+for (const [state, expectation] of noticeCases) {
+	const notice = formatStartupNotice(state);
+	if (notice.level !== expectation.level || !notice.text.includes(expectation.textContains)) {
+		console.log(`FAIL ${JSON.stringify(state)}\n  expected level=${expectation.level} text containing ${expectation.textContains}\n  actual:   ${notice.level} ${notice.text}`);
+		failed++;
+	} else {
+		console.log(`ok notice | level=${notice.level} | ${notice.text}`);
+	}
 }
 
 process.exit(failed ? 1 : 0);

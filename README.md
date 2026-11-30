@@ -71,8 +71,10 @@ Implemented and tested. The extension is a single curl-driven WebDAV client load
 - `calendar_create_event` — resolves the calendar and PUTs a VEVENT to the collection.
 - `task_list` — enumerates `/remote.php/dav/calendars/<user>/tasks` and parses VTODOs
   (summary, due, status, uid).
-- Connection indicator — on session start the extension reports its connection in the chat window's
-  status bar: `● <host> · <n> collections` when reachable, `✕ <error>` when it isn't. It is
+- Connection indicator — on session start the extension reports its connection in the chat window,
+  crossbar-style: a status-bar line (`● <host> · <n> collections` when reachable, `✕ <error>` when it
+  isn't) plus a notice where the prompt goes showing the configured server URL and the connection state
+  (`CalDAV: <url> · connected · N collections`, or a warning with the failure reason). It is
   best-effort and never blocks startup.
 
 ## Testing

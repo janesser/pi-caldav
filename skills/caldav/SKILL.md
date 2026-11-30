@@ -1,3 +1,8 @@
+---
+name: caldav
+description: CalDAV calendars and tasks on the configured Nextcloud server — list/create events, manage VTODO tasks, report a week ahead, echo back hrefs, and check the connection status before probing. Use when working with calendars or tasks (or asked about upcoming events or task lists) in this project.
+---
+
 # pi-caldav — Setup & Troubleshooting
 
 ## Prerequisites
@@ -78,10 +83,12 @@ frame the result around it.
 
 ### Connection state
 
-- **Fail loudly on missing credentials, not at first call.** The extension warns at load time when
-  `.env-caldav` is unreadable; until that warning is gone nothing will work.
-- **Check the status bar before probing.** The extension reports its connection in the chat window
-  status (crossbar-style): `● <server> · <n> collections` when reachable, `✕ <error>` when it isn't.
+- **The startup notice is the first signal.** At session start the extension reports one line where
+  the prompt goes (crossbar-style): `CalDAV: <server-url> · connected · N collections` when reachable,
+  or a warning with the failure reason (auth failed / unreachable / no credentials configured).
+  Read that line first — nothing will work until it says connected.
+- **Check the status bar before probing.** The extension also reports its connection in the chat window
+  status bar: `● <server> · <n> collections` when reachable, `✕ <error>` when it isn't.
 
 ### Writes
 
