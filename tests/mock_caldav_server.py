@@ -1,6 +1,6 @@
 """Hand-rolled, stdlib-only HTTP mock of a Nextcloud-style CalDAV server.
 
-Serves the paths used by `extensions/caldav.ts`:
+Serves the WebDAV paths the extension exercises:
 
     /remote.php/caldav/calendars/<user>/             - collection discovery
     /remote.php/caldav/calendars/<user>/<calendar>/  - PROPFIND/REPORT/MKCALENDAR/PUT

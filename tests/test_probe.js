@@ -1,6 +1,6 @@
 /**
  * Test `probeCaldav` — the connection probe behind the status bar widget (see
- * `extensions/caldav.ts`).
+ * `extensions/index.ts`).
  *
  * The extension's own curl call is stubbed, so no HTTP and no live credentials are
  * needed: pinned (non-live) env credentials make the state independent of this machine.
@@ -31,7 +31,7 @@ let failed = 0;
 
 /** Run one state assertion, loading the extension with a stubbed `pi.exec`. */
 async function run(name, execStub, assert) {
-	const extension = await import("../extensions/caldav.ts");
+	const extension = await import("../extensions/index.ts");
 	extension.default({ registerTool: () => undefined, exec: execStub, on: () => undefined });
 	const state = await extension.probeCaldav();
 	console.log(`${name.padEnd(12)}: ${JSON.stringify(state)}`);

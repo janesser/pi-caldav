@@ -1,5 +1,5 @@
 /**
- * Load `extensions/caldav.ts` and run one of its tools, for use by the test
+ * Load `extensions/index.ts` and run one of its tools, for use by the test
  * suite (see `tests/test_caldav.py`).
  *
  * Usage:
@@ -89,7 +89,7 @@ function stubExec(command, args, options) {
 }
 
 // Load the extension with a stubbed `pi` API (same shape pi-agent provides).
-const extension = await import(`${ROOT}/extensions/caldav.ts`);
+const extension = await import(`${ROOT}/extensions/index.ts`);
 extension.default({
 	registerTool: (tool) => tools.push(tool),
 	exec: stubExec,

@@ -1,6 +1,6 @@
 /**
  * Test `formatCaldavState` — the formatter behind the connection indicator that the
- * extension reports in the chat window's status bar (see `extensions/caldav.ts`).
+ * extension reports in the chat window's status bar (see `extensions/index.ts`).
  *
  * It is a pure function: no pi runtime needed, only that the extension loads.
  * Colors are verified against a stub theme; plain output holds for environments
@@ -10,7 +10,7 @@
  *   node --experimental-strip-types tests/test_status.js
  */
 
-import { formatCaldavState, formatStartupNotice } from "../extensions/caldav.ts";
+import { formatCaldavState, formatStartupNotice } from "../extensions/index.ts";
 
 const theme = { fg: (color, text) => `[${color}]${text}` };
 const plainTheme = { fg: (_color, text) => text };

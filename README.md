@@ -64,7 +64,7 @@ go stale.
 ## Status
 
 Implemented and tested. The extension is a single curl-driven WebDAV client loaded via jiti
-(`extensions/caldav.ts`) with no build step:
+(`extensions/index.ts`) with no build step:
 
 - `calendar_list_events` — PROPFIND discovery, REPORT time-range query, iCal VEVENT parsing
   (summary, start, end, uid, description, location).
@@ -92,7 +92,7 @@ No network is touched: `python3 -m unittest discover -s tests`.
 
 ```bash
 python3 -m unittest discover -s tests   # all unit + integration tests, no network
-node --experimental-strip-types -e "import('./extensions/caldav.ts')"  # extension loads
+node --experimental-strip-types -e "import('./extensions/index.ts')"  # extension loads
 node --experimental-strip-types tests/test_status.js  # connection-state formatter
 node --experimental-strip-types tests/test_probe.js   # probe states (stubbed exec)
 ```

@@ -6,7 +6,7 @@ Let pi **write** to a CalDAV server, not just read it: create tasks, update task
 
 ## Scope
 
-The `@janesser/pi-caldav` package (installed via `pi install git:github.com/janesser/pi-caldav`) exposes the tools below. The extension is a single curl-driven WebDAV client loaded via jiti (`extensions/caldav.ts`); it reads credentials from `~/.pi/agent/.env-caldav` at load time, with env vars taking precedence.
+The `@janesser/pi-caldav` package (installed via `pi install git:github.com/janesser/pi-caldav`) exposes the tools below. The extension is a single curl-driven WebDAV client loaded via jiti (`extensions/index.ts`); it reads credentials from `~/.pi/agent/.env-caldav` at load time, with env vars taking precedence.
 
 ## Tool inventory (planned)
 

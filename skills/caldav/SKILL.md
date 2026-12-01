@@ -30,7 +30,7 @@ chmod 600 ~/.pi/agent/.env-caldav
 
 Env vars still take precedence when both are present. `~/.pi/agent/.env-caldav` is enough for setups where the agent starts through a desktop launcher, `tmux`, or a systemd unit instead of your shell, so no extra wiring is needed.
 
-The extension is a single file loaded via jiti (`extensions/caldav.ts`). It carries its
+The extension is a single file loaded via jiti (`extensions/index.ts`). It carries its
 own request layer: every tool issues curl calls against the server through
 `pi.exec("curl", ...)`, so no client library or daemon is required.
 

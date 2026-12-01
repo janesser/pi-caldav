@@ -1,7 +1,7 @@
 """Tests for @janesser/pi-caldav.
 
 Starts `tests/mock_caldav_server.py` (a hand-rolled, stdlib-only Nextcloud
-mock) on a free port, then exercises `extensions/caldav.ts` through the node
+mock) on a free port, then exercises the extension through the node
 harness `tests/extension_runner.js` in two modes:
 
   unit   : the exec layer is stubbed with fixture XML (no HTTP at all).
@@ -842,7 +842,7 @@ class TestCalDAV(unittest.TestCase):
     def test_discovery_is_at_request_time(self):
         """Discovery enumerates collections on every call, never from cache."""
         # Two calls with different calendars must both reach the extension (no
-        # module-level caching in extensions/caldav.ts).
+        # caching — discovery always re-runs.
         for calendar in ("JanEsser", "Familie-Esser"):
             output, _ = run_tool(
                 "unit", "calendar_list_events", {"calendar": calendar},
