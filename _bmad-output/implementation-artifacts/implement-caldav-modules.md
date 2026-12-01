@@ -175,24 +175,24 @@ Before this fix — after the module split — `extensions/` had seven files and
 | Fixture XML for the mock server needs to serve more paths | Not needed — all paths exercised today (`/remote.php/caldav/calendars/<user>/<cal>/`, `/remote.php/dav/calendars/<user>/tasks`) are already served. |
 | `test_tool_registration` asserts exact registration order | The registry table row order is the test-asserted order; I will not reorder without updating the test. |
 
-## Connection indicator (status line + startup notice)
+## Connection indicator (chat notice only)
 
-At the user's request this was reduced to a single signal: only report whether CalDAV is
-loaded, and state which server. Everything non-connected keeps the status bar clean and
-is silent in the chat window:
+At the user's request all CalDAV presence was removed from the status bar (too crowded),
+and only a single signal remains: an info notice in the chat window at session start and
+reload, reporting whether CalDAV is loaded and which server. Everything non-connected
+stays silent — no failure chatter, no cleared key, no status line:
 
-- `formatCaldavState` (status bar): returns a line for `connected` only —
-  `● <host> · <n> resource(s) registered (<names>)`; everything else returns `""`, which
-  clears the status key. The removed states were `unconfigured`, `auth-failed`,
-  `unreachable`, `probe-failed`.
-- `formatStartupNotice` (chat notice at session start): returns a notice only for
-  `connected` (`CalDAV: <url> · connected`, level `info`); everything else returns
-  `undefined`, which skips the notification.
-- `shortError` was dropped along with the removed states, and the widget still refreshes
-  at session start (a `/reload` starts a new session, so it refreshes there too).
+- `formatCaldavState` (status bar) was removed entirely; there is no longer a status key.
+- `formatStartupNotice` (chat notice): returns `undefined` for every state except
+  `connected`, where it reports `CalDAV: <url> · connected` at level `info`. A `/reload`
+  starts a new session, so the notice also appears on reload (`session_start` fires for
+  both, `reason: "startup" | "reload"`).
+- `installConnectionNotice` wires `ctx.ui.notify` to `session_start` and never reports
+  state except when connected.
+- `shortError`, `defaultTheme`, and the unused `Theme`/`ThemeColor` types were dropped.
 
-`tests/test_status.js` now asserts both: nothing is shown for the non-connected states and
-the connected state reports the server.
+`tests/test_status.js` now asserts: no notice for `unconfigured`, `auth-failed`, and
+`unreachable`; a level-`info` notice containing the server URL for `connected`. All 5 pass.
 
 ## Review Triage Log
 

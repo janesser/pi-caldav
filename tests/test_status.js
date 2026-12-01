@@ -1,74 +1,19 @@
 /**
- * Test `formatCaldavState` — the formatter behind the connection indicator that the
- * extension reports in the chat window's status bar (see `extensions/index.ts`).
+ * Test `formatStartupNotice` — the connection notice that the extension reports in the
+ * chat window at session start and reload (see `extensions/index.ts`).
  *
+ * Only the positive case is reported: whether CalDAV is loaded, and which server.
  * It is a pure function: no pi runtime needed, only that the extension loads.
- * Colors are verified against a stub theme; plain output holds for environments
- * without a TUI theme.
  *
  * Usage:
  *   node --experimental-strip-types tests/test_status.js
  */
 
-import { formatCaldavState, formatStartupNotice } from "../extensions/index.ts";
+import { formatStartupNotice } from "../extensions/index.ts";
 
-const theme = { fg: (color, text) => `[${color}]${text}` };
-const plainTheme = { fg: (_color, text) => text };
-
-// The shapes the extension's `CalDavState` can take, plus what is expected out.
-const cases = [
-	[
-		{ kind: "unconfigured" },
-		"",  // nothing reported when no credentials are configured
-	],
-	[
-		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
-		"",  // only the positive case is shown
-	],
-	[
-		{
-			kind: "unreachable",
-			url: "https://nextcloud.example.com/",
-			error: "WebDAV PROPFIND failed (curl exit code 7)",
-		},
-		"",  // nothing shown when the server is not reachable
-	],
-	[
-		{
-			kind: "connected",
-			url: "https://nextcloud.example.com/",
-			collections: [
-				{ displayname: "JanEsser", href: "/remote.php/caldav/calendars/jan/", resourcetype: "collection" },
-				{ displayname: "Family", href: "/remote.php/caldav/calendars/jan/family/", resourcetype: "collection" },
-			],
-		},
-		"[accent]\u25cf [success]nextcloud.example.com \u00b7 2 resources registered (JanEsser, Family)",
-	],
-	[
-		{
-			kind: "connected",
-			url: "https://nextcloud.example.com/",
-			collections: [{ displayname: "JanEsser", href: "/remote.php/caldav/calendars/jan/", resourcetype: "collection" }],
-		},
-		"[accent]\u25cf [success]nextcloud.example.com \u00b7 1 resource registered (JanEsser)",
-	],
-];
-
-let failed = 0;
-for (const [state, expected] of cases) {
-	const withTheme = formatCaldavState(state, theme);
-	const plain = formatCaldavState(state, plainTheme);
-	if (withTheme !== expected) {
-		console.log(`FAIL ${JSON.stringify(state)}\n  expected: ${expected}\n  actual:   ${withTheme}`);
-		failed++;
-	}
-	console.log(`${withTheme === expected ? "ok" : "!!"} color | plain: ${plain}`);
-}
-
-// ── formatStartupNotice — the notice shown where the prompt goes at session start
-// Only the connected state reports; everything else is silent.
+// Only the connected state reports — everything else stays silent.
 const noticeCases = [
-	[{ kind: "unconfigured" }, undefined],  // no credentials configured — nothing shown
+	[{ kind: "unconfigured" }, undefined],  // no credentials configured, nothing shown
 	[
 		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
 		undefined,  // only the positive case is shown
@@ -87,6 +32,7 @@ const noticeCases = [
 	],
 ];
 
+let failed = 0;
 for (const [state, expectation] of noticeCases) {
 	const notice = formatStartupNotice(state);
 	if (expectation === undefined) {

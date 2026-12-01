@@ -1,28 +1,23 @@
 import { CALENDAR_ROOTS, isUserCollection, propfind } from "./discovery.ts";
 import { resolveCredentials } from "./credentials.ts";
 import type { CalCollection } from "./discovery.ts";
-import type { ExtensionAPI, ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /**
- * The extension reports its connection in the chat window, modelled on Crossbar:
- * a status-bar line plus an info notice where the prompt goes. Both are driven by
- * one probe per session start; both are best-effort — never throws, never blocks
- * startup. Only the positive case is reported (whether CalDAV is loaded and which
- * server), everything else is silent so the bar stays clean.
+ * The extension reports which CalDAV server is configured in the chat window, modelled on Crossbar.
+ * No status-bar line — just an info notice where the prompt goes at session start and reload:
+ * whether CalDAV is loaded, and which server. Only `connected` reports; every other state stays silent.
  *
  * Pure functions:
- *  - `formatCaldavState` (status bar)
- *  - `formatStartupNotice` (startup notice)
+ *  - `formatStartupNotice` (the connection notice)
  *  - `probeCaldav`
  *
- * Installation (in the lifecycle block): wires to `ctx.ui.setStatus` /
- * `ctx.ui.notify` on `session_start` and clears the status key on `session_shutdown`.
+ * Installation (in the lifecycle block): wires `ctx.ui.notify` on `session_start`.
+ * `session_start` fires for startup and reload (`reason: "startup" | "reload"`), so the notice
+ * appears in both cases.
  */
 
-/** Status key used with `ctx.ui.setStatus`, rendered in the chat window. */
-const STATUS_KEY = "caldav";
-
-/** How the extension reports its connection to the chat window's status bar. */
+/** How the extension reports its connection to the chat window, only `connected` is reported. */
 type CalDavState =
 	| { kind: "unconfigured" }                 // no credentials found anywhere
 	| { kind: "auth-failed"; url: string }     // 401 from the server
@@ -30,52 +25,12 @@ type CalDavState =
 	| { kind: "probe-failed"; url: string; error: string }  // the probe itself threw (no output at all)
 	| { kind: "connected"; url: string; collections: CalCollection[] };  // connected + discovered
 
-/** Fallback for environments without a TUI theme (no colors, plain text). */
-function defaultTheme(): Pick<Theme, "fg"> {
-	return { fg: (_color: ThemeColor, text: string) => text };
-}
-
-/** Render one connection state as a status-bar line, or "" to clear it. */
-export function formatCaldavState(state: CalDavState, theme?: Pick<Theme, "fg">): string {
-	const fg = (color: ThemeColor, text: string) => (theme?.fg ?? defaultTheme().fg)(color, text);
-
-	// Only the positive case — whether CalDAV is loaded and which server. Nothing
-	// else is shown so an unconfigured bar stays clean.
-	if (state.kind !== "connected") {
-		return "";
-	}
-
-	// Only the host matters here — paths are for the tools. `.host` keeps the port
-	// when it is not 80/443, so self-hosted servers stay identifiable.
-	let host: string;
-	try {
-		host = new URL(state.url).host.replace(/^www\./, "");
-	} catch {
-		host = state.url;
-	}
-
-	const names = state.collections
-		.map(c => c.displayname || c.href.split("/").pop() || "")
-		.filter(Boolean);
-	const shown = names.slice(0, 3).join(", ");
-	const more = names.length > 3 ? ` +${names.length - 3} more` : "";
-	const resourceSummary = names.length
-		? `${shown}${more}`
-		: "no collections";
-	const marker = fg("accent", "\u25cf");
-	const text = fg(
-		"success",
-		`${host} · ${state.collections.length} resource${state.collections.length === 1 ? "" : "s"} registered (${resourceSummary})`,
-	);
-	return `${marker} ${text}`;
-}
-
 /**
  * Probe the configured CalDAV root and report its connection state.
  *
  * Never throws: credentials missing → `unconfigured`, 401 → `auth-failed`, anything
  * else → `unreachable`. Discovery happens at request time, so the reported
- * collections are always fresh.
+ * collections are always fresh. Only `connected` reports in the notice.
  */
 export async function probeCaldav(): Promise<CalDavState> {
 	const creds = resolveCredentials();
@@ -101,8 +56,8 @@ export async function probeCaldav(): Promise<CalDavState> {
 }
 
 /**
- * Render the startup notice that appears where the prompt goes (chat window, like
- * Crossbar's notify lines): which server is configured and how it is connected.
+ * Render the connection notice that appears where the prompt goes at session start (chat
+ * window, like Crossbar's notify lines): which server is configured and whether it is loaded.
  * Plain text — crossbar passes plain strings to `ctx.ui.notify` too.
  */
 export function formatStartupNotice(state: CalDavState): { text: string; level: "info" | "warning" } | undefined {
@@ -121,46 +76,22 @@ export function formatStartupNotice(state: CalDavState): { text: string; level: 
 /**
  * Exported for the extension entry point.
  *
- * Wire the CalDAV connection indicator to Pi's chat window.
+ * Report which CalDAV server is configured in the chat window.
  *
- * - Discovers the connection at session start (and reports it in the chat window).
- * - Clears the status key when the session ends so it does not linger in the bar.
+ * - One notice at session start and reload (`session_start` fires for both,
+ *   `reason: "startup" | "reload"`), never on every tool call.
+ * - Only `connected` reports; everything else stays silent.
  */
-export function installStatusWidget(pi: ExtensionAPI): () => void {
+export function installConnectionNotice(pi: ExtensionAPI): () => void {
 	let ctx: ExtensionContext | undefined;
-	let disposed = false;
 
-	async function refresh(): Promise<void> {
-		if (disposed) return;
-		let state: CalDavState;
-		try {
-			state = await probeCaldav();
-		} catch (err) {
-			const error = err instanceof Error ? err.message : String(err);
-			// The probe threw: a dead host, an unreadable config, an exec failure — the user
-			// must see something rather than silence (a swallowed error shows nothing).
-			state = { kind: "probe-failed", url: creds?.url ?? "", error };
-		}
-		// Best-effort: never break startup over a status update failure.
-		await displayState(state);
-	}
-
-	/**
-	 * Display the connection state in the chat window (status bar + startup notice).
-	 *
-	 * `session_start` hands over a session-bound ctx, and Pi throws for a captured old ctx
-	 * after session replacement/reload (`hasUI` asserts active), so this is guarded — never
-	 * break startup over a status update failure.
-	 */
-	async function displayState(state: CalDavState): Promise<void> {
+	async function report(): Promise<void> {
 		if (!ctx || !hasUI(ctx)) return;
 		try {
-			const text = formatCaldavState(state, ctx.ui.theme);
-			ctx.ui.setStatus(STATUS_KEY, text.length > 0 ? text : undefined);
-			const notice = formatStartupNotice(state);
+			const notice = formatStartupNotice(await probeCaldav());
 			if (notice) ctx.ui.notify(notice.text, notice.level);
 		} catch {
-			// Stale ctx or unavailable UI — silently skip.
+			// Stale ctx or unavailable UI — silently skip. Best-effort never breaks startup.
 		}
 	}
 
@@ -180,11 +111,8 @@ export function installStatusWidget(pi: ExtensionAPI): () => void {
 
 	pi.on("session_start", async (_event: unknown, eventCtx: ExtensionContext) => {
 		ctx = eventCtx;
-		void refresh();
+		void report();
 	});
 
-	return () => {
-		disposed = true;
-		if (hasUI(ctx)) ctx.ui.setStatus(STATUS_KEY, undefined);
-	};
+	return () => {};
 }

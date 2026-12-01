@@ -7,14 +7,14 @@
  * imported by this entry point only.
  *
  * The public API surface is re-exported at the bottom so callers and tests keep
- * importing `{ formatCaldavState, formatStartupNotice, probeCaldav }`.
+ * importing `{ formatStartupNotice, probeCaldav }`.
  */
 // TypeScript types are provided by pi at runtime via jiti.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { setExtensionApi } from "./webdav.ts";
 import { registerTools } from "./tools/registry.ts";
-import { installStatusWidget } from "./status.ts";
+import { installConnectionNotice } from "./status.ts";
 
 export default function (pi: ExtensionAPI): void {
 	// The transport needs `pi.exec` to run curl — wire it once, at load.
@@ -23,13 +23,10 @@ export default function (pi: ExtensionAPI): void {
 	// Every tool is registered from the table in `extensions/tools/registry.ts`.
 	registerTools(pi);
 
-	// The connection widget reports in the chat window (status bar + startup notice).
-	const teardown = installStatusWidget(pi);
-
-	pi.on("session_shutdown", async () => {
-		teardown();
-	});
+	// Reports which CalDAV server is configured, at session start and reload.
+	installConnectionNotice(pi);
 }
 
 // The public API surface: pure functions, plus a re-export of the entry point.
-export { formatCaldavState, formatStartupNotice, probeCaldav } from "./status.ts";
+// The connection notice only — everything else is no longer wired.
+export { formatStartupNotice, probeCaldav } from "./status.ts";
