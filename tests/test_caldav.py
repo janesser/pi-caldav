@@ -49,7 +49,7 @@ def run_tool_unit(tool, params, **kwargs):
 
 
 def run_tool(mode, tool, params, fixture=None, status=207, fail=False, env=None,
-             discovery_fixture=None, killed=False, statuses=None):
+             discovery_fixture=None, killed=False, truncated=False, statuses=None):
     """Run a tool and return (output dict, process)."""
     cmd = [NODE_BIN, "--experimental-strip-types", f"{TESTS}/extension_runner.js"]
     cmd += ["--mode=" + mode, f"--tool={tool}", f'--params={json.dumps(params)}']
@@ -63,6 +63,11 @@ def run_tool(mode, tool, params, fixture=None, status=207, fail=False, env=None,
         cmd.append("--fail")
     if killed:
         cmd.append("--killed")
+    if truncated:
+        # The stub reports `truncated`, which pi's exec() returns when a command's
+        # output exceeds its cap. The extension must report it as truncation, not
+        # as a timeout (both set `killed`).
+        cmd.append("--truncated")
     if statuses:
         cmd.append(f"--statuses={statuses}")
     proc_env = dict(os.environ) if env is None else dict(env)
@@ -674,6 +679,17 @@ class TestCalDAV(unittest.TestCase):
         )
         self.assertIn("error", output)
         self.assertIn("timed out", output["error"])
+
+    def test_truncated_exec_unit(self):
+        """An exec that exceeds pi's output cap is reported as truncation, not a timeout."""
+        # `killed` is set for both timeouts and output caps; the extension must report
+        # the truncation itself rather than claiming the request timed out.
+        output, _ = run_tool(
+            "unit", "calendar_list_events", {"calendar": "JanEsser"}, truncated=True
+        )
+        self.assertIn("error", output)
+        self.assertIn("output truncated", output["error"])
+        self.assertNotIn("timed out", output["error"])
 
     def test_create_event_non2xx_unit(self):
         """A 500 on the create PUT surfaces as a clear error, not an exception."""

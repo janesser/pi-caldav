@@ -113,6 +113,13 @@ async function webdav(
 	const result = await piApi.exec("curl", buildCurlArgs(method, url, body, headers, config), {
 		timeout: 40_000,
 	});
+	// A truncated response (pi's output cap) also sets `killed`, so it has to be reported
+	// before the timeout branch -- otherwise it reads like a timeout.
+	if (result.truncated) {
+		throw new Error(
+			`WebDAV ${method} output truncated (${url}): ${result.stderr || "output exceeded the limit"}`,
+		);
+	}
 	if (result.killed) {
 		throw new Error(
 			`WebDAV ${method} timed out (${url}): ${result.stderr || "request exceeded 30s"}`,

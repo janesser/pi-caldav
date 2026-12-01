@@ -40,6 +40,7 @@ const discoveryFixture = option("discovery-fixture") || "propfind_collection.xml
 const status = parseInt(option("status") || "207", 10);
 const fail = args.includes("--fail");
 const killed = args.includes("--killed");
+const truncated = args.includes("--truncated");
 // Per-call statuses, applied in order to each exec call (wrapping around).
 const statuses = option("statuses")
 	? option("statuses").split(",").map((s) => parseInt(s.trim(), 10))
@@ -65,6 +66,8 @@ function stubExec(command, args, options) {
 			stderr: fail ? "curl: (7) Failed to connect" : "",
 			code: fail ? 7 : 0,
 			killed: killed,
+			// Mirrors the `truncated` field pi's exec() returns when output exceeds its cap.
+			truncated: truncated,
 		});
 	}
 	// Integration mode: let the extension's own curl call reach the mock server.
@@ -80,6 +83,8 @@ function stubExec(command, args, options) {
 		stderr: result.stderr ? result.stderr.toString() : "",
 		code: result.status ?? -1,
 		killed: result.status === null,
+		// Mirrors the `truncated` field pi's exec() returns when output exceeds its cap.
+		truncated: false,
 	});
 }
 
