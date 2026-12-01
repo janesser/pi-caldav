@@ -24,7 +24,7 @@ const noticeCases = [
 	],
 	[
 		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
-		{ level: "info", textContains: "connected" },
+		{ level: "info", textContains: "configured" },
 	],
 	[
 		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },

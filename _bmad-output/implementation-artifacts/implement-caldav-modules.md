@@ -184,7 +184,7 @@ stays silent — no failure chatter, no cleared key, no status line:
 
 - `formatCaldavState` (status bar) was removed entirely; there is no longer a status key.
 - `formatStartupNotice` (chat notice): returns `undefined` for every state except
-  `connected`, where it reports `CalDAV: <url> · connected` at level `info`. A `/reload`
+  `connected`, where it reports `CalDAV: <url> · configured` at level `info`. A `/reload`
   starts a new session, so the notice also appears on reload (`session_start` fires for
   both, `reason: "startup" | "reload"`).
 - `installConnectionNotice` wires `ctx.ui.notify` to `session_start` and never reports

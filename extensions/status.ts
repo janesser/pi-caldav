@@ -57,7 +57,7 @@ export async function probeCaldav(): Promise<CalDavState> {
 
 /**
  * Render the connection notice that appears where the prompt goes at session start (chat
- * window, like Crossbar's notify lines): which server is configured and whether it is loaded.
+ * window, like Crossbar's notify lines): which server is configured. Plain text.
  * Plain text — crossbar passes plain strings to `ctx.ui.notify` too.
  */
 export function formatStartupNotice(state: CalDavState): { text: string; level: "info" | "warning" } | undefined {
@@ -68,7 +68,7 @@ export function formatStartupNotice(state: CalDavState): { text: string; level: 
 	}
 	const url = state.url.replace(/\/$/, "");
 	return {
-		text: `CalDAV: ${url} · connected`,
+		text: `CalDAV: ${url} · configured`,
 		level: "info",
 	};
 }
