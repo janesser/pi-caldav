@@ -203,6 +203,21 @@ class TestCalDAV(unittest.TestCase):
         self.assertIn("BEGIN:VEVENT", body_arg)
         self.assertIn("SUMMARY:Meeting", body_arg)
 
+    def test_create_event_unit_all_day_date(self):
+        """A bare (all-day) start date is emitted as a DATE, not a datetime."""
+        output, _ = run_tool_unit(
+            "calendar_create_event",
+            {"calendar": "JanEsser", "summary": "Meeting",
+             "start": "20261113", "end": "20261114"},
+            status=201,  # A successful PUT on a Nextcloud CalDAV calendar.
+        )
+        calls = output["execCalls"]
+        put = next((c for c in calls if "PUT" in c["args"]))
+        body_arg = put["args"][put["args"].index("--data-raw") + 1]
+        # Line-anchored so a `DTSTART:20261113Z` datetime would fail.
+        self.assertIn("DTSTART:20261113\n", body_arg)
+        self.assertIn("DTEND:20261114\n", body_arg)
+
     def test_task_create_unit(self):
         """task_create builds and sends a VTODO to the task list collection."""
         output, _ = run_tool_unit(
@@ -237,6 +252,19 @@ class TestCalDAV(unittest.TestCase):
             "remote.php/dav/calendars/testuser/tasks/",
             url_arg.replace("https://", "").replace("http://", ""),
         )
+
+    def test_task_create_unit_all_day_date(self):
+        """A bare (all-day) due date is emitted as a DATE, not a datetime."""
+        output, _ = run_tool_unit(
+            "task_create",
+            {"calendar": "JanEsser", "summary": "Call the bank", "due": "20261120"},
+            status=201,  # The mock's real PUT response (Nextcloud: 201 Created).
+        )
+        calls = output["execCalls"]
+        put = next((c for c in calls if "PUT" in c["args"]))
+        body_arg = put["args"][put["args"].index("--data-raw") + 1]
+        # Line-anchored so a `DUE:20261120Z` datetime would fail.
+        self.assertIn("DUE:20261120\n", body_arg)
 
     def test_task_update_status_unit(self):
         """A status update reads, patches and PUTs the VTODO body (no data loss)."""
