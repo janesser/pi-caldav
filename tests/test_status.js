@@ -19,11 +19,11 @@ const plainTheme = { fg: (_color, text) => text };
 const cases = [
 	[
 		{ kind: "unconfigured" },
-		"[warning]\u2716 no credentials",
+		"",  // nothing reported when no credentials are configured
 	],
 	[
 		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
-		"[warning]\u2716 [dim]nextcloud.example.com: auth failed",
+		"",  // only the positive case is shown
 	],
 	[
 		{
@@ -31,7 +31,7 @@ const cases = [
 			url: "https://nextcloud.example.com/",
 			error: "WebDAV PROPFIND failed (curl exit code 7)",
 		},
-		"[dim]\u25cb [dim]nextcloud.example.com: WebDAV PROPFIND failed (curl exit code 7)",
+		"",  // nothing shown when the server is not reachable
 	],
 	[
 		{
@@ -42,7 +42,7 @@ const cases = [
 				{ displayname: "Family", href: "/remote.php/caldav/calendars/jan/family/", resourcetype: "collection" },
 			],
 		},
-		"[accent]\u25cf [success]nextcloud.example.com \u00b7 2 collections",
+		"[accent]\u25cf [success]nextcloud.example.com \u00b7 2 resources registered (JanEsser, Family)",
 	],
 	[
 		{
@@ -50,7 +50,7 @@ const cases = [
 			url: "https://nextcloud.example.com/",
 			collections: [{ displayname: "JanEsser", href: "/remote.php/caldav/calendars/jan/", resourcetype: "collection" }],
 		},
-		"[accent]\u25cf [success]nextcloud.example.com \u00b7 1 collection",
+		"[accent]\u25cf [success]nextcloud.example.com \u00b7 1 resource registered (JanEsser)",
 	],
 ];
 
@@ -65,24 +65,17 @@ for (const [state, expected] of cases) {
 	console.log(`${withTheme === expected ? "ok" : "!!"} color | plain: ${plain}`);
 }
 
-// ── formatStartupNotice — the line shown where the prompt goes at session start ──
+// ── formatStartupNotice — the notice shown where the prompt goes at session start
+// Only the connected state reports; everything else is silent.
 const noticeCases = [
-	[{ kind: "unconfigured" }, { level: "warning", textContains: "no credentials configured" }],
+	[{ kind: "unconfigured" }, undefined],  // no credentials configured — nothing shown
 	[
 		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
-		{ level: "warning", textContains: "https://nextcloud.example.com/" },
+		undefined,  // only the positive case is shown
 	],
 	[
-		{ kind: "auth-failed", url: "https://nextcloud.example.com/" },
-		{ level: "warning", textContains: "auth failed" },
-	],
-	[
-		{ kind: "unreachable", url: "https://nextcloud.example.com/", error: "WebDAV PROPFIND failed (http://127.0.0.1/remote.php/caldav/calendars/u/): curl exit code 7" },
-		{ level: "warning", textContains: "unreachable" },
-	],
-	[
-		{ kind: "unreachable", url: "https://nextcloud.example.com/", error: "WebDAV PROPFIND failed (http://127.0.0.1/remote.php/caldav/calendars/u/): curl exit code 7" },
-		{ level: "warning", textContains: "curl exit code 7" },
+		{ kind: "unreachable", url: "https://nextcloud.example.com/", error: "WebDAV PROPFIND failed (curl exit code 7)" },
+		undefined,  // nothing shown when the server is not reachable
 	],
 	[
 		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
@@ -90,25 +83,26 @@ const noticeCases = [
 	],
 	[
 		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
-		{ level: "info", textContains: "1 collection" },
-	],
-	[
-		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }, { displayname: "Family", href: "/b/", resourcetype: "collection" }] },
-		{ level: "info", textContains: "2 collections" },
-	],
-	[
-		{ kind: "connected", url: "https://nextcloud.example.com/", collections: [{ displayname: "JanEsser", href: "/a/", resourcetype: "collection" }] },
-		{ level: "info", textContains: "https://nextcloud.example.com/" },
+		{ level: "info", textContains: "https://nextcloud.example.com" },
 	],
 ];
 
 for (const [state, expectation] of noticeCases) {
 	const notice = formatStartupNotice(state);
-	if (notice.level !== expectation.level || !notice.text.includes(expectation.textContains)) {
-		console.log(`FAIL ${JSON.stringify(state)}\n  expected level=${expectation.level} text containing ${expectation.textContains}\n  actual:   ${notice.level} ${notice.text}`);
+	if (expectation === undefined) {
+		if (notice !== undefined) {
+			console.log(`FAIL ${JSON.stringify(state)}\n  expected: no notice\n  actual:   ${notice.level} ${notice.text}`);
+			failed++;
+		} else {
+			console.log("ok notice | silent");
+		}
+		continue;
+	}
+	if (notice?.level !== expectation.level || !notice?.text.includes(expectation.textContains)) {
+		console.log(`FAIL ${JSON.stringify(state)}\n  expected level=${expectation.level} text containing ${expectation.textContains}\n  actual:   ${notice?.level} ${notice?.text}`);
 		failed++;
 	} else {
-		console.log(`ok notice | level=${notice.level} | ${notice.text}`);
+		console.log(`ok notice | level=${notice?.level} | ${notice?.text}`);
 	}
 }
 

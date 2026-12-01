@@ -5,9 +5,10 @@ import type { ExtensionAPI, ExtensionContext, Theme, ThemeColor } from "@earendi
 
 /**
  * The extension reports its connection in the chat window, modelled on Crossbar:
- * a status-bar line plus an info/warning notice where the prompt goes. Both are
- * driven by one probe per session start; both are best-effort — never throws,
- * never blocks startup.
+ * a status-bar line plus an info notice where the prompt goes. Both are driven by
+ * one probe per session start; both are best-effort — never throws, never blocks
+ * startup. Only the positive case is reported (whether CalDAV is loaded and which
+ * server), everything else is silent so the bar stays clean.
  *
  * Pure functions:
  *  - `formatCaldavState` (status bar)
@@ -38,8 +39,10 @@ function defaultTheme(): Pick<Theme, "fg"> {
 export function formatCaldavState(state: CalDavState, theme?: Pick<Theme, "fg">): string {
 	const fg = (color: ThemeColor, text: string) => (theme?.fg ?? defaultTheme().fg)(color, text);
 
-	if (state.kind === "unconfigured") {
-		return `${fg("warning", "\u2716")} no credentials`;
+	// Only the positive case — whether CalDAV is loaded and which server. Nothing
+	// else is shown so an unconfigured bar stays clean.
+	if (state.kind !== "connected") {
+		return "";
 	}
 
 	// Only the host matters here — paths are for the tools. `.host` keeps the port
@@ -49,16 +52,6 @@ export function formatCaldavState(state: CalDavState, theme?: Pick<Theme, "fg">)
 		host = new URL(state.url).host.replace(/^www\./, "");
 	} catch {
 		host = state.url;
-	}
-
-	if (state.kind === "auth-failed") {
-		return `${fg("warning", "\u2716")} ${fg("dim", `${host}: auth failed`)}`;
-	}
-	if (state.kind === "unreachable") {
-		return `${fg("dim", "\u25cb")} ${fg("dim", `${host}: ${shortError(state.error)}`)}`;
-	}
-	if (state.kind === "probe-failed") {
-		return `${fg("warning", "\u2716")} ${fg("dim", `${host}: probe failed — ${shortError(state.error)}`)}`;
 	}
 
 	const names = state.collections
@@ -107,54 +100,21 @@ export async function probeCaldav(): Promise<CalDavState> {
 	return { kind: "unconfigured" };
 }
 
-/** Shorten a long error message to its meaningful tail for the startup notice. */
-function shortError(error: string): string {
-	// The webdav() messages look like `WebDAV PROPFIND failed (url): reason` — keep the reason.
-	const m = error.match(/\)\s*:\s*(.+)$/);
-	const tail = m ? m[1] : error;
-	const oneLine = tail.replace(/\s+/g, " ").trim();
-	return oneLine.length > 120 ? `${oneLine.slice(0, 117)}…` : oneLine;
-}
-
 /**
  * Render the startup notice that appears where the prompt goes (chat window, like
  * Crossbar's notify lines): which server is configured and how it is connected.
  * Plain text — crossbar passes plain strings to `ctx.ui.notify` too.
  */
-export function formatStartupNotice(state: CalDavState): { text: string; level: "info" | "warning" } {
-	if (state.kind === "unconfigured") {
-		return {
-			text: "CalDAV: no credentials configured — write PI_CALENDAR_URL/USER/PASSWORD to ~/.pi/agent/.env-caldav (see the caldav skill)",
-			level: "warning",
-		};
+export function formatStartupNotice(state: CalDavState): { text: string; level: "info" | "warning" } | undefined {
+	// Only the positive case — whether CalDAV is loaded and which server. Nothing
+	// else is shown so a broken config stays silent.
+	if (state.kind !== "connected") {
+		return undefined;
 	}
-	if (state.kind === "auth-failed") {
-		return {
-			text: `CalDAV: ${state.url} · auth failed — check the app password in Nextcloud Settings → Security`,
-			level: "warning",
-		};
-	}
-	if (state.kind === "unreachable") {
-		return {
-			text: `CalDAV: ${state.url} · unreachable — ${shortError(state.error)}`,
-			level: "warning",
-		};
-	}
-	if (state.kind === "probe-failed") {
-		return {
-			text: `CalDAV: ${state.url} · probe failed — ${shortError(state.error)}`,
-			level: "warning",
-		};
-	}
-	const names = state.collections
-		.map(c => c.displayname || c.href.split("/").pop() || "")
-		.filter(Boolean);
-	const shown = names.slice(0, 5).join(", ");
-	const more = names.length > 5 ? ` +${names.length - 5} more` : "";
-	const resourceList = names.length ? `${shown}${more}` : "no resources";
+	const url = state.url.replace(/\/$/, "");
 	return {
-		text: `CalDAV: ${state.url} · connected · ${state.collections.length} resource${state.collections.length === 1 ? "" : "s"} registered — ${resourceList}`,
-		level: "warning",
+		text: `CalDAV: ${url} · connected`,
+		level: "info",
 	};
 }
 
@@ -198,7 +158,7 @@ export function installStatusWidget(pi: ExtensionAPI): () => void {
 			const text = formatCaldavState(state, ctx.ui.theme);
 			ctx.ui.setStatus(STATUS_KEY, text.length > 0 ? text : undefined);
 			const notice = formatStartupNotice(state);
-			ctx.ui.notify(notice.text, notice.level);
+			if (notice) ctx.ui.notify(notice.text, notice.level);
 		} catch {
 			// Stale ctx or unavailable UI — silently skip.
 		}
