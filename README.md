@@ -72,10 +72,12 @@ Implemented and tested. The extension is a single curl-driven WebDAV client load
 - `task_list` — enumerates `/remote.php/dav/calendars/<user>/tasks` and parses VTODOs
   (summary, due, status, uid).
 - Connection indicator — on session start the extension reports its connection in the chat window,
-  crossbar-style: a status-bar line (`● <host> · <n> collections` when reachable, `✕ <error>` when it
-  isn't) plus a notice where the prompt goes showing the configured server URL and the connection state
-  (`CalDAV: <url> · connected · N collections`, or a warning with the failure reason). It is
-  best-effort and never blocks startup.
+  crossbar-style: a status-bar line (`● <host> · <n> resources registered (Personal, Tasks, …)` when
+  reachable, `✕ <error>` when it isn't) plus a notice where the prompt goes showing the configured server
+  URL and the connection state (`CalDAV: <url> · connected · N resources registered — Personal, Tasks, …`,
+  or a warning with the failure reason). It is best-effort and never blocks startup. A failed probe
+  (e.g. unreadable credentials or no response) always shows as `✕ <host>: probe failed — <reason>`
+  instead of staying silent.
 
 ## Testing
 

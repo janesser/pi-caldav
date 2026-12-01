@@ -448,6 +448,21 @@ async function propfind(path: string): Promise<CalCollection[]> {
 	return parsePropfind(res);
 }
 
+/** Collections that are never user-facing calendars or task lists (Nextcloud bookkeeping). */
+const SYSTEM_COLLECTIONS = ["inbox", "outbox", "trashbin"];
+
+/** Keep only real calendar/task collections — drop the discovery root and bookkeeping ones. */
+function isUserCollection(c: CalCollection): boolean {
+	const last = c.href.split("/").pop() || "";
+	// `parsePropfind` strips the trailing slash of every href, so the user root (`<base>/calendars/<user>`) has
+	// the username as its last segment — it is the discovery root, not a calendar to address.
+	if (last.toLowerCase() === PI_CALENDAR_USER.toLowerCase()) return false;
+	// The WebDAV parser swallows namespace-prefixed children (`<cal:calendar/>` in the `resourcetype`),
+	// so detection of bookkeeping collections happens on the href, not on parsed resourcetype.
+	if (SYSTEM_COLLECTIONS.includes(last.toLowerCase())) return false;
+	return true;
+}
+
 /** Discovery roots exposed by Nextcloud; the first that responds wins. */
 const CALENDAR_ROOTS = ["/remote.php/caldav/calendars/", "/remote.php/dav/calendars/"];
 
@@ -918,6 +933,7 @@ type CalDavState =
 	| { kind: "unconfigured" }                 // no credentials found anywhere
 	| { kind: "auth-failed"; url: string }     // 401 from the server
 	| { kind: "unreachable"; url: string; error: string }  // no response at all
+	| { kind: "probe-failed"; url: string; error: string }  // the probe itself threw (no output at all)
 	| { kind: "connected"; url: string; collections: CalCollection[] };  // connected + discovered
 
 /** Fallback for environments without a TUI theme (no colors, plain text). */
@@ -946,13 +962,24 @@ export function formatCaldavState(state: CalDavState, theme?: Pick<Theme, "fg">)
 		return `${fg("warning", "\u2716")} ${fg("dim", `${host}: auth failed`)}`;
 	}
 	if (state.kind === "unreachable") {
-		return `${fg("dim", "\u25cb")} ${fg("dim", `${host}: ${state.error}`)}`;
+		return `${fg("dim", "\u25cb")} ${fg("dim", `${host}: ${shortError(state.error)}`)}`;
+	}
+	if (state.kind === "probe-failed") {
+		return `${fg("warning", "\u2716")} ${fg("dim", `${host}: probe failed — ${shortError(state.error)}`)}`;
 	}
 
+	const names = state.collections
+		.map(c => c.displayname || c.href.split("/").pop() || "")
+		.filter(Boolean);
+	const shown = names.slice(0, 3).join(", ");
+	const more = names.length > 3 ? ` +${names.length - 3} more` : "";
+	const resourceSummary = names.length
+		? `${shown}${more}`
+		: "no collections";
 	const marker = fg("accent", "\u25cf");
 	const text = fg(
 		"success",
-		`${host} · ${state.collections.length} collection${state.collections.length === 1 ? "" : "s"}`,
+		`${host} · ${state.collections.length} resource${state.collections.length === 1 ? "" : "s"} registered (${resourceSummary})`,
 	);
 	return `${marker} ${text}`;
 }
@@ -972,7 +999,9 @@ export async function probeCaldav(): Promise<CalDavState> {
 	const url = normalizeBase();
 	for (const root of CALENDAR_ROOTS) {
 		try {
-			const collections = await propfind(`${root}${PI_CALENDAR_USER}/`);
+			const raw = await propfind(`${root}${PI_CALENDAR_USER}/`);
+			// Keep the user's calendars and task lists, drop the user root and bookkeeping.
+			const collections = raw.filter(isUserCollection);
 			return { kind: "connected", url, collections };
 		} catch (err) {
 			const error = err instanceof Error ? err.message : String(err);
@@ -1017,10 +1046,21 @@ export function formatStartupNotice(state: CalDavState): { text: string; level: 
 			level: "warning",
 		};
 	}
-	const n = state.collections.length;
+	if (state.kind === "probe-failed") {
+		return {
+			text: `CalDAV: ${state.url} · probe failed — ${shortError(state.error)}`,
+			level: "warning",
+		};
+	}
+	const names = state.collections
+		.map(c => c.displayname || c.href.split("/").pop() || "")
+		.filter(Boolean);
+	const shown = names.slice(0, 5).join(", ");
+	const more = names.length > 5 ? ` +${names.length - 5} more` : "";
+	const resourceList = names.length ? `${shown}${more}` : "no resources";
 	return {
-		text: `CalDAV: ${state.url} · connected · ${n} collection${n === 1 ? "" : "s"}`,
-		level: "info",
+		text: `CalDAV: ${state.url} · connected · ${state.collections.length} resource${state.collections.length === 1 ? "" : "s"} registered — ${resourceList}`,
+		level: "warning",
 	};
 }
 
@@ -1036,16 +1076,49 @@ function installStatusWidget(pi: ExtensionAPI): () => void {
 
 	async function refresh(): Promise<void> {
 		if (disposed) return;
+		let state: CalDavState;
 		try {
-			const state = await probeCaldav();
-			const text = formatCaldavState(state, ctx?.ui.theme ?? defaultTheme());
-			ctx?.ui?.setStatus(STATUS_KEY, text.length > 0 ? text : undefined);
-			if (ctx?.hasUI) {
-				const notice = formatStartupNotice(state);
-				ctx.ui.notify(notice.text, notice.level);
-			}
+			state = await probeCaldav();
+		} catch (err) {
+			const error = err instanceof Error ? err.message : String(err);
+			// The probe threw: a dead host, an unreadable config, an exec failure — the user
+			// must see something rather than silence (a swallowed error shows nothing).
+			state = { kind: "probe-failed", url: PI_CALENDAR_URL ?? "", error };
+		}
+		// Best-effort: never break startup over a status update failure.
+		await displayState(state);
+	}
+
+	/**
+	 * Display the connection state in the chat window (status bar + startup notice).
+	 *
+	 * `session_start` hands over a session-bound ctx, and Pi throws for a captured old ctx
+	 * after session replacement/reload (`hasUI` asserts active), so this is guarded — never
+	 * break startup over a status update failure.
+	 */
+	async function displayState(state: CalDavState): Promise<void> {
+		if (!ctx || !hasUI(ctx)) return;
+		try {
+			const text = formatCaldavState(state, ctx.ui.theme);
+			ctx.ui.setStatus(STATUS_KEY, text.length > 0 ? text : undefined);
+			const notice = formatStartupNotice(state);
+			ctx.ui.notify(notice.text, notice.level);
 		} catch {
-			// Best-effort: never break the session over a status update failure.
+			// Stale ctx or unavailable UI — silently skip.
+		}
+	}
+
+	/**
+	 * `ctx.hasUI` throws on a stale captured ctx (Pi's assertActive), so check it defensively
+	 * instead of relying on the getter to be honest about an old session.
+	 */
+	function hasUI(ctx: ExtensionContext | undefined): boolean {
+		if (!ctx) return false;
+		try {
+			return !!ctx.hasUI;
+		} catch {
+			// Stale captured ctx — this display is best-effort.
+			return false;
 		}
 	}
 
@@ -1056,10 +1129,9 @@ function installStatusWidget(pi: ExtensionAPI): () => void {
 
 	return () => {
 		disposed = true;
-		if (ctx?.ui) ctx.ui.setStatus(STATUS_KEY, undefined);
+		if (hasUI(ctx)) ctx.ui.setStatus(STATUS_KEY, undefined);
 	};
 }
-
 // ── Extension ──────────────────────────────────────────────────────────
 
 export default function (pi: ExtensionAPI) {
